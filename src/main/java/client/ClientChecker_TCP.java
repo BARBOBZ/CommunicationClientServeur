@@ -6,7 +6,7 @@ import java.io.PrintStream;
 import java.net.Socket;
 import java.util.Scanner;
 
-public class ClientChecker {
+public class ClientChecker_TCP {
     public static void main(String args[]) throws Exception {
         // Création d'un socket client et connexion avec un serveur fonctionnant sur la même machine et sur le port 28414
         Socket sc = new Socket("localhost", 28414);

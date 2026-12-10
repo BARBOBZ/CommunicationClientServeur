@@ -9,48 +9,62 @@ import java.net.ServerSocket;
 import java.net.Socket;
 
 public class ServeurAS {
-    public static void main(String args[]) throws Exception {
 
-        // Création d'un socket serveur générique sur le port 28414
-        ServerSocket ssg = new ServerSocket(28414);
+    static final int PORT_CHECKER = 28414;
+    static final int PORT_MANAGER = 28415;
+
+    public static void main(String args[]) throws Exception {
+        // une seule liste, partagée par les deux threads
         ListeAuth listeAuth = new ListeAuth();
 
-        while(true) {
-            // On attend une connexion puis on l'accepte
-            Socket sss = ssg.accept();
+        // un thread par protocole, chacun avec la même liste
+        new Thread(new ThreadTCP(listeAuth)).start();
+        new Thread(new ThreadUDP(listeAuth)).start();
+    }
 
-            // Construction d'un BufferedReader pour lire du texte envoyé à travers la connexion socket
-            BufferedReader entreeSocket = new BufferedReader(new InputStreamReader(sss.getInputStream()));
-            // Construction d'un PrintStream pour envoyer du texte à travers la connexion socket
-            PrintStream sortieSocket = new PrintStream(sss.getOutputStream());
+    /**
+     * Traite une requête quel que soit le transport => TCP / UDP
+     * @param requete la requête reçue, ex : "CHK Toto Toto"
+     * @param listeAuth la liste des comptes
+     * @return la réponse à envoyer, ex : "GOOD"
+     */
+    static String traiterRequete(String requete, ListeAuth listeAuth, int port) {
 
-            String chaine = "";
-            String reponseServeur = "";
-            while(chaine != null) {
-                // lecture d'une chaine envoyée à travers la connexion socket
-                chaine = entreeSocket.readLine();
+        String[] commande = requete.trim().split("\\s+");
+        String reponse;
 
-                // si elle est nulle c'est que le client a fermé la connexion
-                if (chaine != null) {
-                    // Permet de séparer les 'mots' de la chaine entrée dans la console
-                    String[] commande = chaine.trim().split("\\s+");
-
-                    if(commande.length != 3){
-                        // La commande doit avoir exactement 3 'mots'
-                        reponseServeur = "ERROR nombre d'arguments invalide";
-                    } else {
-                        // Où commande[0] est le premier 'mot'
-                        if (commande[0].equals("CHK")) {
-                            reponseServeur = listeAuth.tester(commande[1], commande[2]) ? "GOOD" : "BAD";
-                        } else {
-                            reponseServeur = "ERROR commande inconnue";
-                        }
-                    }
-                    sortieSocket.println(reponseServeur); // on envoie la chaine au client
+        if (port == PORT_CHECKER){
+            if(commande.length != 3){
+                // La commande doit avoir exactement 3 'mots'
+                reponse = "ERROR nombre d'arguments invalide";
+            } else {
+                // Où commande[0] est le premier 'mot'
+                if (commande[0].equals("CHK")) {
+                    reponse = listeAuth.tester(commande[1], commande[2]) ? "GOOD" : "BAD";
+                } else {
+                    reponse = "ERROR commande inconnue";
                 }
             }
-            // on ferme nous aussi la connexion
-            sss.close();
+        } else if  (port == PORT_MANAGER) {
+            if(commande.length != 3){
+                // La commande doit avoir exactement 3 'mots'
+                reponse = "ERROR nombre d'arguments invalide";
+            } else {
+                // Où commande[0] est le premier 'mot'
+                reponse = switch (commande[0]) {
+                    case "ADD" -> listeAuth.creer(commande[1], commande[2]) ? "DONE" : "ERROR "+ commande[1] + " existe deja.";
+                    case "DEL" -> listeAuth.supprimer(commande[1], commande[2]) ? "DONE" : "ERROR "+ commande[1] + " n'existe pas.";
+                    case "MOD" -> listeAuth.mettreAJour(commande[1], commande[2]) ? "DONE" : "ERROR "+ commande[1] + " n'existe pas.";
+                    case "CHK" -> listeAuth.tester(commande[1], commande[2]) ? "GOOD" : "BAD";
+                    default -> "ERROR commande inconnue";
+                };
+            }
+
+        } else {
+            reponse = "ERROR port inconnue";
         }
+
+
+        return reponse;
     }
 }
